@@ -1,78 +1,99 @@
-#Imports
 import numpy as np
 import pandas as pd
-import tensorflow as tf
 import matplotlib.pyplot as plt
 import seaborn as sns
-import warnings
-warnings.filterwarnings('ignore')
-from sklearn.model_selection import train_test_split
-from sklearn.preprocessing import LabelEncoder,StandardScaler
+from sklearn.preprocessing import LabelEncoder, StandardScaler
 from sklearn.linear_model import Perceptron
-from sklearn.metrics import accuracy_score,classification_report,confusion_matrix
-import tensorflow as tf
-from tensorflow.keras.models import Sequential
-from tensorflow.keras.layers import Dense
-from tensorflow.keras.layers import Dropout
-from tensorflow.keras.utils import to_categorical
+from sklearn.metrics import classification_report,accuracy_score,confusion_matrix
+from tensorflow.keras.models import Sequential # Sequential lets you build the neural net layers
+from tensorflow.keras.layers import Dense # It's the final output layer / prediction of the neural net
+from tensorflow.keras.layers import Conv2D # Extracts features form the input image
+from tensorflow.keras.layers import Flatten # Flatten reshapes the image
+from tensorflow.keras.layers import MaxPooling2D # MaxPooling2D reduces size of the image
+from tensorflow.keras.layers import Dropout # Prevents Overfitting
+from tensorflow.keras.utils import to_categorical # converts numeric class into one hot encoded for classification
 
-df = pd.read_csv('Iris.csv',encoding='latin1')
+df = pd.read_csv('mnist_train.csv',encoding='latin1')
+df_test = pd.read_csv('mnist_test.csv',encoding='latin1')
 
-print(df.info())
+null_values = df.isnull().sum()
+info = df.info()
+
+print('Null Values :- ', null_values)
+print("Info :-", info)
 print(df.head())
 
-#Visuals
-plt.figure()
-sns.pairplot(df,hue='Species')
-plt.show()
 
+#Preprocessing
 
-# Splitting Data
-x = df.drop(columns=['Id','Species'],axis=1)
-y = df['Species']
+x_train = df.drop("label",axis=1).values
+y_train = df['label']
+x_test = df_test.drop('label',axis=1).values
+y_test = df_test['label']
 
-encoder = LabelEncoder()
-y_int = encoder.fit_transform(y)
+x_train = x_train.astype('float32') / 255.0
+x_test = x_test.astype('float32') / 255.0
 
-x_train,x_test,y_train,y_test = train_test_split(x,y_int,test_size=0.2,random_state=42,stratify=y_int)
+x_train_img = x_train.reshape(-1,28,28)
+x_test_img = x_test.reshape(-1,28,28)
 
-scaler = StandardScaler()
-x_train_scaled = scaler.fit_transform(x_train)
-x_test_scaled = scaler.transform(x_test)
+y_train_cat = to_categorical(y_train,10)
+y_test_cat = to_categorical(y_test,10)
 
-#Training a perceptron
+#Perceptron
 
-per = Perceptron(max_iter = 1000,random_state=42)
-
-per.fit(x_train_scaled,y_train)
-
-y_pred_perceptron = per.predict(x_test_scaled)
-
-print("\n---------------- Preceptron Results ----------------")
-print('Accuracy Score :- ', accuracy_score(y_test,y_pred_perceptron))
-print('Classification report :-' , classification_report(y_test,y_pred_perceptron))
-print('Confusion matrix :- ', confusion_matrix(y_test,y_pred_perceptron))
-
-
-# One hot encoding
-y_train_cat = to_categorical(y_train,num_classes = 3)
-y_test_cat = to_categorical(y_test,num_classes=3)
-
-#ANN
-model = Sequential([
-    Dense(16,input_dim = 4,activation='relu'),
-    Dense(8,activation='relu'),
-    Dense(3,activation='softmax')
+perceptron = Sequential([
+    Flatten(input_shape=(28,28)),
+    Dense(10,activation='softmax')
 ])
 
-model.compile(optimizer='adam',loss='categorical_crossentropy',metrics=['accuracy'])
+perceptron.compile(optimizer = 'sgd',loss='categorical_crossentropy',metrics=['accuracy'])
 
-history = model.fit(x_train_scaled,y_train_cat,epochs=100,batch_size=8,validation_split = 0.2,verbose=1)
-loss,acc = model.evaluate(x_test_scaled,y_test_cat,verbose=0)
+history_percp = perceptron.fit(x_train_img,y_train_cat,epochs=5,
+                               batch_size = 32, validation_data = (x_test_img,y_test_cat),verbose=1)
+
+accuracy_perceptron = perceptron.evaluate(x_test_img,y_test_cat,verbose=0)[1]
+
+print('Accuracy of perceptron :-', accuracy_perceptron)
+
+#ANN
+ANN = Sequential([
+    Flatten(input_shape=(28,28)),
+    Dense(128,activation='relu'),
+    Dense(64,activation='relu'),
+    Dense(10,activation='softmax')
+])
+
+ANN.compile(optimizer='adam',loss='categorical_crossentropy',metrics=['accuracy'])
+
+history_ANN = ANN.fit(x_train_img,y_train_cat,epochs=5,
+                      batch_size = 32, validation_data=(x_test_img,y_test_cat),verbose=1)
+
+accuracy_ANN = ANN.evaluate(x_test_img,y_test_cat,verbose=0)[1]
+
+print('Accuracy of ANN :-', accuracy_ANN)
 
 
-plt.figure(figsize=(11,4))
-plt.plot(history.history['accuracy'],label='train acc')
-plt.plot(history.history['val_accuracy'],label='validation accuracy')
+#CNN
 
-plt.show()
+x_train_cnn = x_train.reshape(-1,28,28,1)
+x_test_cnn = x_test.reshape(-1,28,28,1)
+
+CNN = Sequential([
+    Conv2D(32,kernel_size=(3,3),activation='relu',input_shape=(28,28,1)),
+    MaxPooling2D(pool_size=(2,2)),
+    Conv2D(64,kernel_size=(3,3),activation='relu'),
+    MaxPooling2D(pool_size=(2,2)),
+    Flatten(),
+    Dense(128,activation='relu'),
+    Dropout(0.5),
+    Dense(10,activation='softmax')
+])
+
+CNN.compile(optimizer='adam',loss='categorical_crossentropy',metrics=['accuracy'])
+
+history_CNN = CNN.fit(x_train_cnn,y_train_cat,epochs=5,batch_size=32,validation_data=(x_test_cnn,y_test_cat),verbose=1)
+
+accuracy_CNN = CNN.evaluate(x_test_cnn,y_test_cat,verbose=0)[1]
+
+print('Accuracy of CNN :-', accuracy_CNN)
